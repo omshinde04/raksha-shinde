@@ -69,12 +69,26 @@ export interface Transaction {
   event_color?: string;
 }
 
-const DB_DIR = path.join(process.cwd(), "data");
-if (!fs.existsSync(DB_DIR)) {
-  fs.mkdirSync(DB_DIR, { recursive: true });
-}
+function getDbPath(): string {
+  // On Vercel / AWS Lambda serverless environments, process.cwd() is read-only
+  if (process.env.VERCEL === "1" || !!process.env.AWS_LAMBDA_FUNCTION_NAME) {
+    const tmpDir = path.join("/tmp", "data");
+    if (!fs.existsSync(tmpDir)) {
+      try {
+        fs.mkdirSync(tmpDir, { recursive: true });
+      } catch (e) {
+        console.error("Error creating tmp directory:", e);
+      }
+    }
+    return path.join(tmpDir, "wedding.db");
+  }
 
-const DB_PATH = path.join(DB_DIR, "wedding.db");
+  const localDir = path.join(process.cwd(), "data");
+  if (!fs.existsSync(localDir)) {
+    fs.mkdirSync(localDir, { recursive: true });
+  }
+  return path.join(localDir, "wedding.db");
+}
 
 // Singleton connection across Next.js reloads
 declare global {
@@ -84,7 +98,8 @@ declare global {
 
 export function getDatabase(): Database.Database {
   if (!global.__wedding_db) {
-    const db = new Database(DB_PATH);
+    const dbPath = getDbPath();
+    const db = new Database(dbPath);
     db.pragma("journal_mode = WAL");
     db.pragma("foreign_keys = ON");
     initSchema(db);
