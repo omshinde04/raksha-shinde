@@ -30,10 +30,10 @@ export function PersonPassbookModal({
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
-    if (isOpen && person) {
+    if (isOpen && person?.id) {
       loadHistory();
     }
-  }, [isOpen, person]);
+  }, [isOpen, person?.id]);
 
   const loadHistory = async () => {
     if (!person) return;

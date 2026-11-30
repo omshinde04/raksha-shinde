@@ -15,12 +15,13 @@ import { AddPersonModal } from "@/components/AddPersonModal";
 import { EditPersonModal } from "@/components/EditPersonModal";
 import { AddEventModal } from "@/components/AddEventModal";
 import { EditEventModal } from "@/components/EditEventModal";
+import { AnalyticsView } from "@/components/AnalyticsView";
 import { SettingsModal } from "@/components/SettingsModal";
 import { WhatsAppShareModal } from "@/components/WhatsAppShareModal";
 import type { Settings, Person, WeddingEvent, Transaction } from "@/lib/db";
 
 export default function Home() {
-  const [activeTab, setActiveTab] = useState<"overview" | "people" | "events" | "transactions">("overview");
+  const [activeTab, setActiveTab] = useState<"overview" | "people" | "events" | "analytics" | "transactions">("overview");
 
   // App Data
   const [loading, setLoading] = useState(true);
@@ -48,6 +49,7 @@ export default function Home() {
     total_returned: 0,
     total_cash_in_hands: 0,
   });
+  const [paymentModeStats, setPaymentModeStats] = useState<{ payment_mode: string; total: number; count: number }[]>([]);
 
   // Modals & Selected items
   const [isAddExpenseOpen, setIsAddExpenseOpen] = useState(false);
@@ -60,8 +62,9 @@ export default function Home() {
   const [isSettleOpen, setIsSettleOpen] = useState(false);
   const [settlePersonId, setSettlePersonId] = useState<string | undefined>();
 
-  const [selectedPersonForPassbook, setSelectedPersonForPassbook] = useState<Person | null>(null);
+  const [passbookPersonId, setPassbookPersonId] = useState<string | null>(null);
   const [isPassbookOpen, setIsPassbookOpen] = useState(false);
+  const selectedPersonForPassbook = people.find((p) => p.id === passbookPersonId) || null;
 
   const [isAddPersonOpen, setIsAddPersonOpen] = useState(false);
   const [isEditPersonOpen, setIsEditPersonOpen] = useState(false);
@@ -100,11 +103,8 @@ export default function Home() {
           total_returned: statsData.total_returned,
           total_cash_in_hands: statsData.total_cash_in_hands,
         });
-
-        // Update selectedPersonForPassbook if open
-        if (selectedPersonForPassbook) {
-          const fresh = statsData.people.find((p: Person) => p.id === selectedPersonForPassbook.id);
-          if (fresh) setSelectedPersonForPassbook(fresh);
+        if (statsData.payment_mode_stats) {
+          setPaymentModeStats(statsData.payment_mode_stats);
         }
       }
 
@@ -117,7 +117,7 @@ export default function Home() {
     } finally {
       setLoading(false);
     }
-  }, [selectedPersonForPassbook]);
+  }, []);
 
   useEffect(() => {
     fetchData();
@@ -141,7 +141,7 @@ export default function Home() {
   };
 
   const handleSelectPerson = (person: Person) => {
-    setSelectedPersonForPassbook(person);
+    setPassbookPersonId(person.id);
     setIsPassbookOpen(true);
   };
 
@@ -255,6 +255,26 @@ export default function Home() {
               />
             )}
 
+            {activeTab === "analytics" && (
+              <AnalyticsView
+                settings={settings}
+                total_budget={stats.total_budget}
+                total_spent={stats.total_spent}
+                remaining_budget={stats.remaining_budget}
+                budget_percentage={stats.budget_percentage}
+                total_cash_in_hands={stats.total_cash_in_hands}
+                people={people}
+                events={events}
+                transactions={transactions}
+                payment_mode_stats={paymentModeStats}
+                onNavigateTab={(tab) => {
+                  setFilterEventId(undefined);
+                  setFilterPersonId(undefined);
+                  setActiveTab(tab);
+                }}
+              />
+            )}
+
             {activeTab === "transactions" && (
               <TransactionsView
                 transactions={transactions}
@@ -311,7 +331,10 @@ export default function Home() {
 
       <PersonPassbookModal
         isOpen={isPassbookOpen}
-        onClose={() => setIsPassbookOpen(false)}
+        onClose={() => {
+          setIsPassbookOpen(false);
+          setPassbookPersonId(null);
+        }}
         person={selectedPersonForPassbook}
         onRefresh={fetchData}
         onGiveCash={(pid) => handleOpenGiveAdvance(pid)}

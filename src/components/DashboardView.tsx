@@ -6,6 +6,7 @@ import {
   ArrowDownRight,
   Sparkles,
   TrendingUp,
+  BarChart3,
   Share2,
   Calendar,
   Users,
@@ -33,7 +34,7 @@ interface DashboardViewProps {
   onOpenWhatsAppShare: () => void;
   onOpenSettings: () => void;
   onSelectPerson: (person: Person) => void;
-  onNavigateTab: (tab: "overview" | "people" | "events" | "transactions") => void;
+  onNavigateTab: (tab: "overview" | "people" | "events" | "analytics" | "transactions") => void;
 }
 
 export function DashboardView({
@@ -176,6 +177,15 @@ export function DashboardView({
               />
             </div>
           </div>
+
+          {/* Quick link to Analytics Screen */}
+          <button
+            onClick={() => onNavigateTab("analytics")}
+            className="w-full mt-4 py-2.5 px-4 rounded-2xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-200 text-xs font-bold flex items-center justify-center gap-2 border border-amber-500/30 transition-all active:scale-[0.99]"
+          >
+            <BarChart3 className="w-4 h-4 text-amber-400" />
+            <span>Open Graphical Breakdown & Visual Analytics (ग्राफ़ देखें) →</span>
+          </button>
         </div>
       </div>
 

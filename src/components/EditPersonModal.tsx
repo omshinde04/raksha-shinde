@@ -35,7 +35,7 @@ export function EditPersonModal({
       setIsTreasury(person.is_treasury === 1);
       setColor(person.color || "#D97706");
     }
-  }, [person, isOpen]);
+  }, [person?.id, isOpen]);
 
   if (!isOpen || !person) return null;
 

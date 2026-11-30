@@ -126,6 +126,15 @@ async function runTests() {
 
     // ---------------- TEST 5: Cash Advance Delegation ----------------
     console.log("\n--- TEST 5: Cash Advance Flow (Dad -> Om: ₹1,50,000 & Dad -> Mama Ji: ₹50,000) ---");
+    let preStats = await (await fetch(`${BASE_URL}/api/stats`)).json();
+    let preOm = preStats.people.find(p => p.id === om.id) || { cash_in_hand: 0 };
+    let preMama = preStats.people.find(p => p.id === mamaJi.id) || { cash_in_hand: 0 };
+    const baseOmCash = preOm.cash_in_hand;
+    const baseMamaCash = preMama.cash_in_hand;
+    const baseTotalSpent = preStats.total_spent;
+    const baseTotalCash = preStats.total_cash_in_hands;
+    const baseRemainingBudget = preStats.remaining_budget;
+
     const adv1Res = await fetch(`${BASE_URL}/api/transactions`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -161,10 +170,10 @@ async function runTests() {
     let omLive = checkStats.people.find(p => p.id === om.id);
     let mamaLive = checkStats.people.find(p => p.id === mamaJi.id);
 
-    assert(omLive.cash_in_hand === 150000, `Om's cash in hand is ₹1,50,000 (got ${omLive.cash_in_hand})`);
-    assert(mamaLive.cash_in_hand === 50000, `Mama Ji's cash in hand is ₹50,000 (got ${mamaLive.cash_in_hand})`);
-    assert(checkStats.total_spent === 0, `Total wedding spent is STILL ₹0 (advances are NOT expenses yet)`);
-    assert(checkStats.total_cash_in_hands === 200000, `Total floating cash in family hands is ₹2,00,000 (got ${checkStats.total_cash_in_hands})`);
+    assert(omLive.cash_in_hand === baseOmCash + 150000, `Om's cash in hand increased by ₹1,50,000 (got ${omLive.cash_in_hand})`);
+    assert(mamaLive.cash_in_hand === baseMamaCash + 50000, `Mama Ji's cash in hand increased by ₹50,000 (got ${mamaLive.cash_in_hand})`);
+    assert(checkStats.total_spent === baseTotalSpent, `Total wedding spent didn't change (advances are NOT expenses yet)`);
+    assert(checkStats.total_cash_in_hands === baseTotalCash + 200000, `Total floating cash in family hands increased by ₹2,00,000 (got ${checkStats.total_cash_in_hands})`);
 
     // ---------------- TEST 6: Multi-Person Expense Logging ----------------
     console.log("\n--- TEST 6: Multi-Person Expense Logging & Automatic Calculations ---");
@@ -227,16 +236,16 @@ async function runTests() {
     omLive = checkStats.people.find(p => p.id === om.id);
     mamaLive = checkStats.people.find(p => p.id === mamaJi.id);
 
-    // Om had ₹1,50,000 - ₹25,000 - ₹15,000 = ₹1,10,000
-    assert(omLive.cash_in_hand === 110000, `Om's remaining pocket cash auto-deducted to ₹1,10,000 (got ${omLive.cash_in_hand})`);
-    // Mama Ji had ₹50,000 - ₹20,000 = ₹30,000
-    assert(mamaLive.cash_in_hand === 30000, `Mama Ji's remaining pocket cash auto-deducted to ₹30,000 (got ${mamaLive.cash_in_hand})`);
-    // Total spent = 25k + 15k + 20k = ₹60,000
-    assert(checkStats.total_spent === 60000, `Total Wedding Spent is exactly ₹60,000 (got ${checkStats.total_spent})`);
-    // Remaining budget = 25L - 60k = ₹24,40,000
-    assert(checkStats.remaining_budget === 2440000, `Remaining Wedding Budget is ₹24,40,000 (got ${checkStats.remaining_budget})`);
-    // Total floating cash = 1,10,000 + 30,000 = ₹1,40,000
-    assert(checkStats.total_cash_in_hands === 140000, `Total cash in family hands is ₹1,40,000 (got ${checkStats.total_cash_in_hands})`);
+    // Om had base + ₹1,50,000 - ₹25,000 - ₹15,000 = base + ₹1,10,000
+    assert(omLive.cash_in_hand === baseOmCash + 110000, `Om's remaining pocket cash auto-deducted to base + ₹1,10,000 (got ${omLive.cash_in_hand})`);
+    // Mama Ji had base + ₹50,000 - ₹20,000 = base + ₹30,000
+    assert(mamaLive.cash_in_hand === baseMamaCash + 30000, `Mama Ji's remaining pocket cash auto-deducted to base + ₹30,000 (got ${mamaLive.cash_in_hand})`);
+    // Total spent increased by 25k + 15k + 20k = ₹60,000
+    assert(checkStats.total_spent === baseTotalSpent + 60000, `Total Wedding Spent increased by ₹60,000 (got ${checkStats.total_spent})`);
+    // Remaining budget decreased by ₹60,000
+    assert(checkStats.remaining_budget === baseRemainingBudget - 60000, `Remaining Wedding Budget correctly reduced by ₹60,000 (got ${checkStats.remaining_budget})`);
+    // Total floating cash increased by 1,10,000 + 30,000 = ₹1,40,000 over base
+    assert(checkStats.total_cash_in_hands === baseTotalCash + 140000, `Total cash in family hands increased by ₹1,40,000 (got ${checkStats.total_cash_in_hands})`);
 
     // ---------------- TEST 7: Settlement (Returning Cash) ----------------
     console.log("\n--- TEST 7: Cash Settlement (Mama Ji returns leftover ₹30,000 to Dad) ---");
@@ -257,8 +266,8 @@ async function runTests() {
 
     checkStats = await (await fetch(`${BASE_URL}/api/stats`)).json();
     mamaLive = checkStats.people.find(p => p.id === mamaJi.id);
-    assert(mamaLive.cash_in_hand === 0, `Mama Ji's pocket is now exactly ₹0 (SETTLED ✅)`);
-    assert(checkStats.total_cash_in_hands === 110000, `Total floating cash drops to ₹1,10,000 (only Om has cash now)`);
+    assert(mamaLive.cash_in_hand === baseMamaCash, `Mama Ji's pocket is settled back to baseline (${baseMamaCash}) ✅`);
+    assert(checkStats.total_cash_in_hands === baseTotalCash + 110000, `Total floating cash is base + ₹1,10,000 (only Om has new advance cash)`);
 
     // ---------------- TEST 8: Transaction Deletion & Reverse Deduction ----------------
     console.log("\n--- TEST 8: Delete Transaction & Verify Reverse Deduction ---");
@@ -268,10 +277,10 @@ async function runTests() {
 
     checkStats = await (await fetch(`${BASE_URL}/api/stats`)).json();
     omLive = checkStats.people.find(p => p.id === om.id);
-    // Om should get ₹15,000 back in his pocket: ₹1,10,000 + ₹15,000 = ₹1,25,000
-    assert(omLive.cash_in_hand === 125000, `Om's pocket cash reversed back to ₹1,25,000 (got ${omLive.cash_in_hand})`);
-    // Total spent should drop from ₹60,000 to ₹45,000
-    assert(checkStats.total_spent === 45000, `Total wedding spent reversed to ₹45,000 (got ${checkStats.total_spent})`);
+    // Om should get ₹15,000 back in his pocket: base + ₹1,10,000 + ₹15,000 = base + ₹1,25,000
+    assert(omLive.cash_in_hand === baseOmCash + 125000, `Om's pocket cash reversed back to base + ₹1,25,000 (got ${omLive.cash_in_hand})`);
+    // Total spent should drop from base + ₹60,000 to base + ₹45,000
+    assert(checkStats.total_spent === baseTotalSpent + 45000, `Total wedding spent reversed to base + ₹45,000 (got ${checkStats.total_spent})`);
 
     // ---------------- TEST 9: Foreign Key Protection on Person Delete ----------------
     console.log("\n--- TEST 9: Safe Person Deletion Guard ---");

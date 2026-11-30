@@ -33,7 +33,7 @@ export function EditEventModal({
       setDate(event.event_date || "");
       setColor(event.color || "#E11D48");
     }
-  }, [event, isOpen]);
+  }, [event?.id, isOpen]);
 
   if (!isOpen || !event) return null;
 
