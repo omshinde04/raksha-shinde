@@ -39,7 +39,7 @@ export function PersonPassbookModal({
     if (!person) return;
     setLoading(true);
     try {
-      const res = await fetch(`/api/transactions?person_id=${person.id}`);
+      const res = await fetch(`/api/transactions?person_id=${person.id}&t=${Date.now()}`, { cache: "no-store" });
       if (res.ok) {
         const data = await res.json();
         setTransactions(data);

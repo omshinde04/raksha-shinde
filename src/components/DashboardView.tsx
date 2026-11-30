@@ -66,7 +66,14 @@ export function DashboardView({
   }, [settings.wedding_date]);
 
   const recentExpenses = transactions.slice(0, 5);
-  const activeHolders = people.filter((p) => p.is_treasury === 0 && (p.cash_in_hand || 0) > 0);
+  // Sort people: people with cash in hand first, then treasury, then others
+  const sortedPeople = [...people].sort((a, b) => {
+    const cashA = a.cash_in_hand || 0;
+    const cashB = b.cash_in_hand || 0;
+    if (cashA > 0 && cashB <= 0) return -1;
+    if (cashB > 0 && cashA <= 0) return 1;
+    return a.name.localeCompare(b.name);
+  });
 
   return (
     <div className="space-y-6 pb-24">
@@ -208,7 +215,7 @@ export function DashboardView({
         </button>
       </div>
 
-      {/* Cash in Family Hands Floating Card */}
+      {/* Family Wallets & Cash in Hand Cards */}
       <div className="p-5 rounded-3xl bg-white border border-stone-200 shadow-sm">
         <div className="flex items-center justify-between mb-3.5">
           <div className="flex items-center gap-2">
@@ -216,51 +223,77 @@ export function DashboardView({
               <Users className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="text-sm font-bold text-stone-900">Family Cash in Hand (किसके पास कितना?)</h3>
-              <p className="text-[11px] text-stone-500">Live cash balances floating across people</p>
+              <h3 className="text-sm font-bold text-stone-900">Family Wallets (परिवार व रोकड़)</h3>
+              <p className="text-[11px] text-stone-500">All registered people ({people.length}) & cash balances</p>
             </div>
           </div>
           <div className="text-right">
-            <span className="text-xs text-stone-500 font-medium">Total Floating</span>
+            <span className="text-xs text-stone-500 font-medium">Floating Cash</span>
             <p className="text-base font-extrabold text-amber-900">{formatINR(total_cash_in_hands)}</p>
           </div>
         </div>
 
-        {activeHolders.length === 0 ? (
+        {sortedPeople.length === 0 ? (
           <div className="p-4 rounded-2xl bg-stone-50 text-center text-xs text-stone-500">
-            No active cash advances currently in hand. Use &quot;Give Advance&quot; when Dad hands cash to anyone.
+            No people registered yet. Click below or go to People tab to add someone.
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
-            {activeHolders.map((p) => (
-              <div
-                key={p.id}
-                onClick={() => onSelectPerson(p)}
-                className="p-3 rounded-2xl bg-stone-50 hover:bg-amber-50/50 border border-stone-200/80 hover:border-amber-300 transition-all cursor-pointer flex items-center justify-between"
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div
-                    className="w-8 h-8 rounded-xl flex items-center justify-center text-white text-xs font-bold shrink-0"
-                    style={{ backgroundColor: p.color || "#D97706" }}
-                  >
-                    {p.name.charAt(0).toUpperCase()}
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-xs font-bold text-stone-900 truncate">{p.name}</p>
-                    <p className="text-[10px] text-stone-500 truncate">{p.role}</p>
-                  </div>
-                </div>
+            {sortedPeople.map((p) => {
+              const inHand = p.cash_in_hand || 0;
+              const isTreasury = p.is_treasury === 1;
 
-                <div className="text-right shrink-0">
-                  <span className="text-xs font-extrabold text-amber-900 block">
-                    {formatINR(p.cash_in_hand || 0)}
-                  </span>
-                  <span className="text-[9px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.2 rounded-full">
-                    In Pocket
-                  </span>
+              return (
+                <div
+                  key={p.id}
+                  onClick={() => onSelectPerson(p)}
+                  className="p-3 rounded-2xl bg-stone-50 hover:bg-amber-50/60 border border-stone-200/80 hover:border-amber-300 transition-all cursor-pointer flex items-center justify-between group"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div
+                      className="w-9 h-9 rounded-xl flex items-center justify-center text-white text-xs font-bold shrink-0 shadow-xs"
+                      style={{ backgroundColor: p.color || "#D97706" }}
+                    >
+                      {p.name.charAt(0).toUpperCase()}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <p className="text-xs font-bold text-stone-900 truncate">{p.name}</p>
+                        {isTreasury && (
+                          <span className="text-[9px] font-extrabold px-1.5 py-0.2 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
+                            Treasury
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[10px] text-stone-500 truncate">{p.role}</p>
+                    </div>
+                  </div>
+
+                  <div className="text-right shrink-0">
+                    <span
+                      className={`text-xs font-extrabold block ${
+                        inHand > 0
+                          ? "text-amber-900"
+                          : inHand < 0
+                          ? "text-rose-700"
+                          : "text-stone-400"
+                      }`}
+                    >
+                      {formatINR(inHand)}
+                    </span>
+                    <span
+                      className={`text-[9px] font-bold px-1.5 py-0.2 rounded-full ${
+                        inHand > 0
+                          ? "text-emerald-700 bg-emerald-50"
+                          : "text-stone-500 bg-stone-100"
+                      }`}
+                    >
+                      {inHand > 0 ? "In Pocket" : isTreasury ? "Treasury" : "₹0 Balance"}
+                    </span>
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>

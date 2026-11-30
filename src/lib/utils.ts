@@ -84,6 +84,12 @@ export function generateWhatsAppSummary({
   if (activeHolders.length > 0) {
     msg += `👥 *CASH IN HAND WITH FAMILY:*\n`;
     activeHolders.forEach((p) => {
+      msg += `• ${p.name}: ${formatINR(p.cash_in_hand || 0)}\n`;
+    });
+    msg += `\n`;
+  } else if (people.length > 0) {
+    msg += `👥 *REGISTERED WALLETS:*\n`;
+    people.forEach((p) => {
       msg += `• ${p.name} (${p.role}): ${formatINR(p.cash_in_hand || 0)}\n`;
     });
     msg += `\n`;

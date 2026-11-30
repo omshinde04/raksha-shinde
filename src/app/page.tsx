@@ -74,8 +74,8 @@ export default function Home() {
   const fetchData = useCallback(async () => {
     try {
       const [statsRes, transRes] = await Promise.all([
-        fetch("/api/stats"),
-        fetch("/api/transactions"),
+        fetch(`/api/stats?t=${Date.now()}`, { cache: "no-store" }),
+        fetch(`/api/transactions?t=${Date.now()}`, { cache: "no-store" }),
       ]);
 
       if (statsRes.ok) {
