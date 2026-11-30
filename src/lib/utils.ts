@@ -122,3 +122,98 @@ export function generateWhatsAppSummary({
 
   return msg;
 }
+
+export function cleanIndianPhoneNumber(phone?: string | null): string {
+  if (!phone) return "";
+  const digits = phone.replace(/\D/g, "");
+  if (digits.length === 10) return `91${digits}`;
+  if (digits.length === 12 && digits.startsWith("91")) return digits;
+  if (digits.length > 10 && digits.startsWith("0")) return `91${digits.slice(1)}`;
+  return digits;
+}
+
+export function generatePersonPassbookWhatsApp({
+  person,
+  transactions,
+  weddingTitle = "Raksha's Wedding",
+}: {
+  person: Person;
+  transactions: Transaction[];
+  weddingTitle?: string;
+}): string {
+  const now = new Date();
+  const dateStr = now.toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+  const timeStr = now.toLocaleTimeString("en-IN", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: true,
+  });
+
+  const cashInHand = person.cash_in_hand || 0;
+  const totalReceived = person.total_received || 0;
+  const totalSpent = person.total_spent || 0;
+  const totalReturned = person.total_returned || 0;
+
+  let msg = `🌸 *${weddingTitle.toUpperCase()}* 🌸\n`;
+  msg += `📖 *PASSBOOK STATEMENT: ${person.name.toUpperCase()}*\n`;
+  if (person.role) msg += `🏷️ *Role:* ${person.role}\n`;
+  msg += `📅 *Date:* ${dateStr} at ${timeStr}\n`;
+  msg += `━━━━━━━━━━━━━━━━━━━━━\n\n`;
+
+  msg += `💰 *ACCOUNT SUMMARY:*\n`;
+  msg += `• Total Cash Received: ${formatINR(totalReceived)}\n`;
+  msg += `• Total Spent on Wedding: ${formatINR(totalSpent)}\n`;
+  if (totalReturned > 0) {
+    msg += `• Cash Returned / Settled: ${formatINR(totalReturned)}\n`;
+  }
+  msg += `\n✨ *CURRENT CASH IN HAND:* *${formatINR(cashInHand)}*\n`;
+
+  if (cashInHand === 0) {
+    msg += `📊 *Status:* ✅ Fully Settled (हिशोब पूर्ण)\n`;
+  } else if (cashInHand > 0) {
+    msg += `📊 *Status:* ⚠️ ${formatINR(cashInHand)} remaining in pocket (हिशोब बाकी)\n`;
+  } else {
+    msg += `📊 *Status:* ℹ️ Balance: ${formatINR(cashInHand)}\n`;
+  }
+
+  msg += `━━━━━━━━━━━━━━━━━━━━━\n\n`;
+
+  const expenses = transactions.filter((t) => t.type === "EXPENSE");
+  const advances = transactions.filter((t) => t.type === "FUND_ADVANCE");
+  const settlements = transactions.filter((t) => t.type === "SETTLEMENT");
+
+  if (expenses.length > 0) {
+    msg += `🧾 *ITEMIZED EXPENSES (${expenses.length}):*\n`;
+    expenses.forEach((t, i) => {
+      const eventPart = t.event_name ? ` (${t.event_name})` : "";
+      msg += `${i + 1}. ${formatDate(t.date)}: *${formatINR(t.amount)}* - ${t.title}${eventPart} [${t.payment_mode}]\n`;
+    });
+    msg += `\n`;
+  }
+
+  if (advances.length > 0) {
+    msg += `💵 *CASH ADVANCES RECEIVED (${advances.length}):*\n`;
+    advances.forEach((t, i) => {
+      msg += `${i + 1}. ${formatDate(t.date)}: *+${formatINR(t.amount)}* - ${t.title} [${t.payment_mode}]\n`;
+    });
+    msg += `\n`;
+  }
+
+  if (settlements.length > 0) {
+    msg += `↩️ *SETTLEMENTS RETURNED (${settlements.length}):*\n`;
+    settlements.forEach((t, i) => {
+      msg += `${i + 1}. ${formatDate(t.date)}: *${formatINR(t.amount)}* - ${t.title}\n`;
+    });
+    msg += `\n`;
+  }
+
+  msg += `━━━━━━━━━━━━━━━━━━━━━\n`;
+  msg += `_Statement generated via Wedding Funds PWA_\n`;
+  msg += `_Managed by Om Shinde_ 🙏`;
+
+  return msg;
+}

@@ -336,6 +336,7 @@ export default function Home() {
           setPassbookPersonId(null);
         }}
         person={selectedPersonForPassbook}
+        weddingTitle={settings?.wedding_title}
         onRefresh={fetchData}
         onGiveCash={(pid) => handleOpenGiveAdvance(pid)}
         onSettle={(pid) => handleOpenSettle(pid)}
