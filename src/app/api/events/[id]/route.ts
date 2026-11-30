@@ -1,19 +1,17 @@
 import { NextResponse } from "next/server";
 import { updateEvent, deleteEvent } from "@/lib/db";
 
-
 export async function PATCH(
   request: Request,
   props: { params: Promise<{ id: string }> }
 ) {
   try {
     const params = await props.params;
-    const id = parseInt(params.id, 10);
     const body = await request.json();
     if (body.allocated_budget !== undefined) {
       body.allocated_budget = parseFloat(body.allocated_budget) || 0;
     }
-    const updated = updateEvent(id, body);
+    const updated = await updateEvent(params.id, body);
     return NextResponse.json(updated);
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : "Failed to update event";
@@ -27,8 +25,7 @@ export async function DELETE(
 ) {
   try {
     const params = await props.params;
-    const id = parseInt(params.id, 10);
-    deleteEvent(id);
+    await deleteEvent(params.id);
     return NextResponse.json({ success: true });
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : "Failed to delete event";

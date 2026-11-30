@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { X, Plus, Sparkles, Check } from "lucide-react";
+import { X, Check, Sparkles } from "lucide-react";
 import { formatINR } from "@/lib/utils";
 import type { Person, WeddingEvent, PaymentMode } from "@/lib/db";
 
@@ -11,8 +11,8 @@ interface AddExpenseModalProps {
   onSuccess: () => void;
   people: Person[];
   events: WeddingEvent[];
-  defaultPersonId?: number;
-  defaultEventId?: number;
+  defaultPersonId?: string;
+  defaultEventId?: string;
 }
 
 export function AddExpenseModal({
@@ -39,7 +39,6 @@ export function AddExpenseModal({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Sync defaults when modal opens
   React.useEffect(() => {
     if (isOpen && !date) {
       setDate(new Date().toISOString().split("T")[0]);
@@ -70,7 +69,7 @@ export function AddExpenseModal({
     setAmount((cur + val).toString());
   };
 
-  const selectedPerson = people.find((p) => p.id === parseInt(personId, 10));
+  const selectedPerson = people.find((p) => p.id === personId);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -99,8 +98,8 @@ export function AddExpenseModal({
           type: "EXPENSE",
           amount: parsedAmount,
           title: title.trim(),
-          person_id: parseInt(personId, 10),
-          event_id: eventId ? parseInt(eventId, 10) : null,
+          person_id: personId,
+          event_id: eventId || null,
           category,
           payment_mode: paymentMode,
           date,
@@ -113,7 +112,6 @@ export function AddExpenseModal({
         throw new Error(data.error || "Failed to record expense");
       }
 
-      // Reset & close
       setAmount("");
       setTitle("");
       setNotes("");
@@ -157,7 +155,6 @@ export function AddExpenseModal({
             </div>
           )}
 
-          {/* Amount input with big visual prominence */}
           <div>
             <label className="block text-xs font-semibold text-stone-500 uppercase tracking-wider mb-1.5">
               Expense Amount (रुपये) *
@@ -179,7 +176,6 @@ export function AddExpenseModal({
               />
             </div>
 
-            {/* Quick amount chips */}
             <div className="flex flex-wrap gap-1.5 mt-2.5">
               {quickAmounts.map((val) => (
                 <button
@@ -194,7 +190,6 @@ export function AddExpenseModal({
             </div>
           </div>
 
-          {/* Title / Description */}
           <div>
             <label className="block text-xs font-semibold text-stone-500 uppercase tracking-wider mb-1.5">
               What was this spent on? (खर्च का विवरण) *
@@ -209,7 +204,6 @@ export function AddExpenseModal({
             />
           </div>
 
-          {/* Who spent it? (Person selector) */}
           <div>
             <div className="flex items-center justify-between mb-1.5">
               <label className="text-xs font-semibold text-stone-500 uppercase tracking-wider">
@@ -235,7 +229,6 @@ export function AddExpenseModal({
             </select>
           </div>
 
-          {/* Ceremony / Event & Category grid */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-semibold text-stone-500 uppercase tracking-wider mb-1.5">
@@ -272,7 +265,6 @@ export function AddExpenseModal({
             </div>
           </div>
 
-          {/* Quick Category Chips */}
           <div>
             <label className="block text-xs font-semibold text-stone-500 uppercase tracking-wider mb-1.5">
               Category
@@ -295,7 +287,6 @@ export function AddExpenseModal({
             </div>
           </div>
 
-          {/* Date & Note */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-semibold text-stone-500 uppercase tracking-wider mb-1.5">
@@ -322,7 +313,6 @@ export function AddExpenseModal({
             </div>
           </div>
 
-          {/* Submit button */}
           <div className="pt-2">
             <button
               type="submit"

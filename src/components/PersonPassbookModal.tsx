@@ -10,9 +10,9 @@ interface PersonPassbookModalProps {
   onClose: () => void;
   person: Person | null;
   onRefresh: () => void;
-  onGiveCash: (personId: number) => void;
-  onSettle: (personId: number) => void;
-  onAddExpense: (personId: number) => void;
+  onGiveCash: (personId: string) => void;
+  onSettle: (personId: string) => void;
+  onAddExpense: (personId: string) => void;
 }
 
 export function PersonPassbookModal({
@@ -58,7 +58,7 @@ export function PersonPassbookModal({
     return t.type === filterType;
   });
 
-  const handleDelete = async (id: number) => {
+  const handleDelete = async (id: string) => {
     if (!confirm("Are you sure you want to delete this transaction entry? This will reverse the balance.")) return;
     try {
       const res = await fetch(`/api/transactions/${id}`, { method: "DELETE" });

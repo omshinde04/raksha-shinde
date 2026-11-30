@@ -1,10 +1,9 @@
 import { NextResponse } from "next/server";
 import { getPeople, createPerson } from "@/lib/db";
 
-
 export async function GET() {
   try {
-    const people = getPeople();
+    const people = await getPeople();
     return NextResponse.json(people);
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : "Internal Server Error";
@@ -18,7 +17,7 @@ export async function POST(request: Request) {
     if (!body.name || !body.name.trim()) {
       return NextResponse.json({ error: "Name is required" }, { status: 400 });
     }
-    const person = createPerson({
+    const person = await createPerson({
       name: body.name,
       role: body.role,
       phone: body.phone,

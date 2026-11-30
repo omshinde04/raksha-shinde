@@ -12,7 +12,9 @@ import { GiveAdvanceModal } from "@/components/GiveAdvanceModal";
 import { SettleModal } from "@/components/SettleModal";
 import { PersonPassbookModal } from "@/components/PersonPassbookModal";
 import { AddPersonModal } from "@/components/AddPersonModal";
+import { EditPersonModal } from "@/components/EditPersonModal";
 import { AddEventModal } from "@/components/AddEventModal";
+import { EditEventModal } from "@/components/EditEventModal";
 import { SettingsModal } from "@/components/SettingsModal";
 import { WhatsAppShareModal } from "@/components/WhatsAppShareModal";
 import type { Settings, Person, WeddingEvent, Transaction } from "@/lib/db";
@@ -23,7 +25,7 @@ export default function Home() {
   // App Data
   const [loading, setLoading] = useState(true);
   const [settings, setSettings] = useState<Settings>({
-    id: 1,
+    id: "settings",
     wedding_title: "Raksha's Wedding",
     bride_name: "Raksha",
     groom_name: "",
@@ -49,28 +51,34 @@ export default function Home() {
 
   // Modals & Selected items
   const [isAddExpenseOpen, setIsAddExpenseOpen] = useState(false);
-  const [expensePersonId, setExpensePersonId] = useState<number | undefined>();
-  const [expenseEventId, setExpenseEventId] = useState<number | undefined>();
+  const [expensePersonId, setExpensePersonId] = useState<string | undefined>();
+  const [expenseEventId, setExpenseEventId] = useState<string | undefined>();
 
   const [isGiveAdvanceOpen, setIsGiveAdvanceOpen] = useState(false);
-  const [advanceReceiverId, setAdvanceReceiverId] = useState<number | undefined>();
+  const [advanceReceiverId, setAdvanceReceiverId] = useState<string | undefined>();
 
   const [isSettleOpen, setIsSettleOpen] = useState(false);
-  const [settlePersonId, setSettlePersonId] = useState<number | undefined>();
+  const [settlePersonId, setSettlePersonId] = useState<string | undefined>();
 
   const [selectedPersonForPassbook, setSelectedPersonForPassbook] = useState<Person | null>(null);
   const [isPassbookOpen, setIsPassbookOpen] = useState(false);
 
   const [isAddPersonOpen, setIsAddPersonOpen] = useState(false);
+  const [isEditPersonOpen, setIsEditPersonOpen] = useState(false);
+  const [personToEdit, setPersonToEdit] = useState<Person | null>(null);
+
   const [isAddEventOpen, setIsAddEventOpen] = useState(false);
+  const [isEditEventOpen, setIsEditEventOpen] = useState(false);
+  const [eventToEdit, setEventToEdit] = useState<WeddingEvent | null>(null);
+
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isWhatsAppOpen, setIsWhatsAppOpen] = useState(false);
 
   // Filters passed to Transactions view
-  const [filterEventId, setFilterEventId] = useState<number | undefined>();
-  const [filterPersonId, setFilterPersonId] = useState<number | undefined>();
+  const [filterEventId, setFilterEventId] = useState<string | undefined>();
+  const [filterPersonId, setFilterPersonId] = useState<string | undefined>();
 
-  // Fetch all live data
+  // Fetch all live data from MongoDB
   const fetchData = useCallback(async () => {
     try {
       const [statsRes, transRes] = await Promise.all([
@@ -116,18 +124,18 @@ export default function Home() {
   }, [fetchData]);
 
   // Modal Handlers
-  const handleOpenAddExpense = (personId?: number, eventId?: number) => {
+  const handleOpenAddExpense = (personId?: string, eventId?: string) => {
     setExpensePersonId(personId);
     setExpenseEventId(eventId);
     setIsAddExpenseOpen(true);
   };
 
-  const handleOpenGiveAdvance = (receiverId?: number) => {
+  const handleOpenGiveAdvance = (receiverId?: string) => {
     setAdvanceReceiverId(receiverId);
     setIsGiveAdvanceOpen(true);
   };
 
-  const handleOpenSettle = (personId?: number) => {
+  const handleOpenSettle = (personId?: string) => {
     setSettlePersonId(personId);
     setIsSettleOpen(true);
   };
@@ -137,7 +145,45 @@ export default function Home() {
     setIsPassbookOpen(true);
   };
 
-  const handleFilterByEvent = (eventId: number) => {
+  const handleEditPerson = (person: Person) => {
+    setPersonToEdit(person);
+    setIsEditPersonOpen(true);
+  };
+
+  const handleDeletePerson = async (id: string) => {
+    try {
+      const res = await fetch(`/api/people/${id}`, { method: "DELETE" });
+      if (!res.ok) {
+        const err = await res.json();
+        alert(err.error || "Cannot delete person");
+        return;
+      }
+      fetchData();
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  const handleEditEvent = (event: WeddingEvent) => {
+    setEventToEdit(event);
+    setIsEditEventOpen(true);
+  };
+
+  const handleDeleteEvent = async (id: string) => {
+    try {
+      const res = await fetch(`/api/events/${id}`, { method: "DELETE" });
+      if (!res.ok) {
+        const err = await res.json();
+        alert(err.error || "Cannot delete event");
+        return;
+      }
+      fetchData();
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  const handleFilterByEvent = (eventId: string) => {
     setFilterEventId(eventId);
     setFilterPersonId(undefined);
     setActiveTab("transactions");
@@ -157,7 +203,7 @@ export default function Home() {
         {loading ? (
           <div className="flex flex-col items-center justify-center py-24 text-stone-400">
             <div className="w-10 h-10 border-4 border-amber-600 border-t-transparent rounded-full animate-spin mb-3" />
-            <p className="text-sm font-semibold text-stone-600">Loading Wedding Ledger...</p>
+            <p className="text-sm font-semibold text-stone-600">Connecting to Cloud Wedding Ledger...</p>
           </div>
         ) : (
           <>
@@ -191,6 +237,7 @@ export default function Home() {
                 people={people}
                 onOpenAddPerson={() => setIsAddPersonOpen(true)}
                 onSelectPerson={handleSelectPerson}
+                onEditPerson={handleEditPerson}
                 onGiveCash={(pid) => handleOpenGiveAdvance(pid)}
                 onAddExpense={(pid) => handleOpenAddExpense(pid)}
                 onSettle={(pid) => handleOpenSettle(pid)}
@@ -202,6 +249,7 @@ export default function Home() {
               <EventsView
                 events={events}
                 onOpenAddEvent={() => setIsAddEventOpen(true)}
+                onEditEvent={handleEditEvent}
                 onAddExpenseForEvent={(eid) => handleOpenAddExpense(undefined, eid)}
                 onFilterByEvent={handleFilterByEvent}
               />
@@ -277,10 +325,32 @@ export default function Home() {
         onSuccess={fetchData}
       />
 
+      <EditPersonModal
+        isOpen={isEditPersonOpen}
+        onClose={() => {
+          setIsEditPersonOpen(false);
+          setPersonToEdit(null);
+        }}
+        person={personToEdit}
+        onSuccess={fetchData}
+        onDelete={handleDeletePerson}
+      />
+
       <AddEventModal
         isOpen={isAddEventOpen}
         onClose={() => setIsAddEventOpen(false)}
         onSuccess={fetchData}
+      />
+
+      <EditEventModal
+        isOpen={isEditEventOpen}
+        onClose={() => {
+          setIsEditEventOpen(false);
+          setEventToEdit(null);
+        }}
+        event={eventToEdit}
+        onSuccess={fetchData}
+        onDelete={handleDeleteEvent}
       />
 
       <SettingsModal

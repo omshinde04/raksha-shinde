@@ -2,7 +2,6 @@
 
 import React, { useState } from "react";
 import { X, ArrowRight, HandCoins, Check } from "lucide-react";
-import { formatINR } from "@/lib/utils";
 import type { Person, PaymentMode } from "@/lib/db";
 
 interface GiveAdvanceModalProps {
@@ -10,7 +9,7 @@ interface GiveAdvanceModalProps {
   onClose: () => void;
   onSuccess: () => void;
   people: Person[];
-  defaultReceiverId?: number;
+  defaultReceiverId?: string;
 }
 
 export function GiveAdvanceModal({
@@ -59,8 +58,7 @@ export function GiveAdvanceModal({
     setAmount((cur + val).toString());
   };
 
-  const receiver = people.find((p) => p.id === parseInt(receiverId, 10));
-  const giver = people.find((p) => p.id === parseInt(giverId, 10));
+  const receiver = people.find((p) => p.id === receiverId);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -88,9 +86,9 @@ export function GiveAdvanceModal({
         body: JSON.stringify({
           type: "FUND_ADVANCE",
           amount: parsedAmount,
-          title: title.trim() || `Cash given to ${receiver?.name}`,
-          person_id: parseInt(receiverId, 10), // The person who received it
-          giver_id: parseInt(giverId, 10), // The person who handed it
+          title: title.trim() || `Cash given to ${receiver?.name || "person"}`,
+          person_id: receiverId,
+          giver_id: giverId,
           payment_mode: paymentMode,
           date,
           notes: notes.trim(),
@@ -177,7 +175,7 @@ export function GiveAdvanceModal({
                 className="w-full text-sm font-semibold bg-white border border-emerald-300 rounded-xl px-2.5 py-1.5 text-stone-800 focus:outline-none focus:border-emerald-600"
               >
                 {people
-                  .filter((p) => p.id.toString() !== giverId)
+                  .filter((p) => p.id !== giverId)
                   .map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.name}
@@ -209,7 +207,6 @@ export function GiveAdvanceModal({
               />
             </div>
 
-            {/* Quick amount chips */}
             <div className="flex flex-wrap gap-1.5 mt-2.5">
               {quickAmounts.map((val) => (
                 <button
@@ -232,14 +229,13 @@ export function GiveAdvanceModal({
             <input
               type="text"
               required
-              placeholder="e.g. Cash given to Om for Haldi & Decor"
+              placeholder="e.g. Cash given for Haldi & Decor"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               className="w-full px-4 py-3 text-base text-stone-900 bg-stone-50 border border-stone-200 rounded-xl focus:border-emerald-600 focus:bg-white focus:outline-none transition-all"
             />
           </div>
 
-          {/* Mode & Date */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-semibold text-stone-500 uppercase tracking-wider mb-1.5">
@@ -269,7 +265,6 @@ export function GiveAdvanceModal({
             </div>
           </div>
 
-          {/* Optional notes */}
           <div>
             <label className="block text-xs font-semibold text-stone-500 uppercase tracking-wider mb-1.5">
               Additional Notes (Optional)
@@ -283,7 +278,6 @@ export function GiveAdvanceModal({
             />
           </div>
 
-          {/* Submit */}
           <div className="pt-2">
             <button
               type="submit"

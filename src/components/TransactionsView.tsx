@@ -18,8 +18,8 @@ interface TransactionsViewProps {
   transactions: Transaction[];
   people: Person[];
   events: WeddingEvent[];
-  selectedEventId?: number;
-  selectedPersonId?: number;
+  selectedEventId?: string;
+  selectedPersonId?: string;
   onRefresh: () => void;
 }
 
@@ -66,7 +66,7 @@ export function TransactionsView({
     return acc;
   }, 0);
 
-  const handleDelete = async (id: number) => {
+  const handleDelete = async (id: string) => {
     if (!confirm("Are you sure you want to delete this transaction? This will reverse the balance."))
       return;
     try {

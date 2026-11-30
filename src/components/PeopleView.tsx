@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { UserPlus, Wallet, ArrowDownRight, HandCoins, RotateCcw, ChevronRight, Phone, Shield } from "lucide-react";
+import { UserPlus, Wallet, ArrowDownRight, HandCoins, RotateCcw, Phone, Shield, Edit2 } from "lucide-react";
 import { formatINR } from "@/lib/utils";
 import type { Person } from "@/lib/db";
 
@@ -9,9 +9,10 @@ interface PeopleViewProps {
   people: Person[];
   onOpenAddPerson: () => void;
   onSelectPerson: (person: Person) => void;
-  onGiveCash: (personId: number) => void;
-  onAddExpense: (personId: number) => void;
-  onSettle: (personId: number) => void;
+  onEditPerson: (person: Person) => void;
+  onGiveCash: (personId: string) => void;
+  onAddExpense: (personId: string) => void;
+  onSettle: (personId: string) => void;
   onRefresh: () => void;
 }
 
@@ -19,10 +20,10 @@ export function PeopleView({
   people,
   onOpenAddPerson,
   onSelectPerson,
+  onEditPerson,
   onGiveCash,
   onAddExpense,
   onSettle,
-  onRefresh,
 }: PeopleViewProps) {
   const [searchTerm, setSearchTerm] = useState("");
 
@@ -81,20 +82,33 @@ export function PeopleView({
                 <div className="flex items-start justify-between gap-3 mb-4">
                   <div className="flex items-center gap-3">
                     <div
-                      className="w-12 h-12 rounded-2xl flex items-center justify-center text-white text-lg font-black shadow-xs shrink-0"
+                      className="w-12 h-12 rounded-2xl flex items-center justify-center text-white text-lg font-black shadow-xs shrink-0 cursor-pointer"
                       style={{ backgroundColor: person.color || "#D97706" }}
+                      onClick={() => onSelectPerson(person)}
                     >
                       {person.name.charAt(0).toUpperCase()}
                     </div>
                     <div>
                       <div className="flex items-center gap-1.5">
-                        <h3 className="text-base font-bold text-stone-900">{person.name}</h3>
+                        <h3
+                          onClick={() => onSelectPerson(person)}
+                          className="text-base font-bold text-stone-900 cursor-pointer hover:text-amber-800 transition-colors"
+                        >
+                          {person.name}
+                        </h3>
                         {isTreasury && (
                           <span className="text-[10px] font-extrabold uppercase px-2 py-0.2 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 flex items-center gap-0.5">
                             <Shield className="w-2.5 h-2.5" />
                             Treasury
                           </span>
                         )}
+                        <button
+                          onClick={() => onEditPerson(person)}
+                          className="p-1 rounded-md text-stone-400 hover:text-amber-700 hover:bg-stone-100 transition-colors"
+                          title="Edit Person Details"
+                        >
+                          <Edit2 className="w-3.5 h-3.5" />
+                        </button>
                       </div>
                       <p className="text-xs text-stone-500">{person.role}</p>
                       {person.phone && (

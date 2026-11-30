@@ -1,20 +1,22 @@
 "use client";
 
 import React, { useState } from "react";
-import { CalendarPlus, ArrowDownRight, Sparkles, Filter, Calendar } from "lucide-react";
+import { CalendarPlus, ArrowDownRight, Filter, Calendar, Edit2 } from "lucide-react";
 import { formatINR, formatCompactINR, formatDate } from "@/lib/utils";
 import type { WeddingEvent } from "@/lib/db";
 
 interface EventsViewProps {
   events: WeddingEvent[];
   onOpenAddEvent: () => void;
-  onAddExpenseForEvent: (eventId: number) => void;
-  onFilterByEvent: (eventId: number) => void;
+  onEditEvent: (event: WeddingEvent) => void;
+  onAddExpenseForEvent: (eventId: string) => void;
+  onFilterByEvent: (eventId: string) => void;
 }
 
 export function EventsView({
   events,
   onOpenAddEvent,
+  onEditEvent,
   onAddExpenseForEvent,
   onFilterByEvent,
 }: EventsViewProps) {
@@ -77,9 +79,18 @@ export function EventsView({
                       style={{ backgroundColor: event.color || "#E11D48" }}
                     />
                     <div>
-                      <h3 className="text-base font-bold text-stone-900 leading-tight">
-                        {event.name}
-                      </h3>
+                      <div className="flex items-center gap-1.5">
+                        <h3 className="text-base font-bold text-stone-900 leading-tight">
+                          {event.name}
+                        </h3>
+                        <button
+                          onClick={() => onEditEvent(event)}
+                          className="p-1 rounded-md text-stone-400 hover:text-rose-700 hover:bg-stone-100 transition-colors"
+                          title="Edit Ceremony Details"
+                        >
+                          <Edit2 className="w-3 h-3" />
+                        </button>
+                      </div>
                       {event.event_date && (
                         <p className="text-[11px] text-stone-500 flex items-center gap-1 mt-0.5">
                           <Calendar className="w-3 h-3" />

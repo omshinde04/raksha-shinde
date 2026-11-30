@@ -1,20 +1,20 @@
 import { NextResponse } from "next/server";
 import { getSettings, getPeople, getEvents, getTransactions, getStats } from "@/lib/db";
 
-
 export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
     const format = searchParams.get("format") || "json";
 
-    const settings = getSettings();
-    const people = getPeople();
-    const events = getEvents();
-    const transactions = getTransactions();
-    const stats = getStats();
+    const [settings, people, events, transactions, stats] = await Promise.all([
+      getSettings(),
+      getPeople(),
+      getEvents(),
+      getTransactions(),
+      getStats(),
+    ]);
 
     if (format === "csv") {
-      // Return transactions as CSV
       const headers = [
         "ID",
         "Type",

@@ -1,9 +1,8 @@
-import Database from "better-sqlite3";
-import path from "path";
-import fs from "fs";
+import { ObjectId } from "mongodb";
+import { getDb } from "./mongodb";
 
 export interface Settings {
-  id: number;
+  id: string;
   wedding_title: string;
   bride_name: string;
   groom_name: string;
@@ -16,7 +15,7 @@ export interface Settings {
 }
 
 export interface Person {
-  id: number;
+  id: string;
   name: string;
   role: string;
   phone?: string;
@@ -32,7 +31,7 @@ export interface Person {
 }
 
 export interface WeddingEvent {
-  id: number;
+  id: string;
   name: string;
   allocated_budget: number;
   event_date?: string;
@@ -48,13 +47,13 @@ export type TransactionType = "EXPENSE" | "FUND_ADVANCE" | "SETTLEMENT";
 export type PaymentMode = "CASH" | "UPI" | "BANK_TRANSFER" | "CARD" | "OTHER";
 
 export interface Transaction {
-  id: number;
+  id: string;
   type: TransactionType;
   amount: number;
   title: string;
-  person_id: number; // For EXPENSE: who spent it. For FUND_ADVANCE: who received the cash. For SETTLEMENT: who returned cash.
-  giver_id?: number | null; // For FUND_ADVANCE: who gave it (e.g. Dad). For SETTLEMENT: who received it back.
-  event_id?: number | null; // For EXPENSE: which program/event.
+  person_id: string;
+  giver_id?: string | null;
+  event_id?: string | null;
   category?: string;
   payment_mode: PaymentMode;
   date: string;
@@ -69,486 +68,557 @@ export interface Transaction {
   event_color?: string;
 }
 
-function getDbPath(): string {
-  // On Vercel / AWS Lambda serverless environments, process.cwd() is read-only
-  if (process.env.VERCEL === "1" || !!process.env.AWS_LAMBDA_FUNCTION_NAME) {
-    const tmpDir = path.join("/tmp", "data");
-    if (!fs.existsSync(tmpDir)) {
-      try {
-        fs.mkdirSync(tmpDir, { recursive: true });
-      } catch (e) {
-        console.error("Error creating tmp directory:", e);
-      }
-    }
-    return path.join(tmpDir, "wedding.db");
+function toObjectId(id: string | number): ObjectId | string {
+  try {
+    return new ObjectId(id.toString());
+  } catch {
+    return id.toString();
   }
-
-  const localDir = path.join(process.cwd(), "data");
-  if (!fs.existsSync(localDir)) {
-    fs.mkdirSync(localDir, { recursive: true });
-  }
-  return path.join(localDir, "wedding.db");
 }
 
-// Singleton connection across Next.js reloads
-declare global {
-  // eslint-disable-next-line no-var
-  var __wedding_db: Database.Database | undefined;
-}
+// ---------------- Initialize Default Data if Empty ----------------
 
-export function getDatabase(): Database.Database {
-  if (!global.__wedding_db) {
-    const dbPath = getDbPath();
-    const db = new Database(dbPath);
-    db.pragma("journal_mode = WAL");
-    db.pragma("foreign_keys = ON");
-    initSchema(db);
-    global.__wedding_db = db;
-  }
-  return global.__wedding_db;
-}
+let hasInitialized = false;
 
-function initSchema(db: Database.Database) {
-  // 1. Settings Table
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS settings (
-      id INTEGER PRIMARY KEY CHECK (id = 1),
-      wedding_title TEXT NOT NULL DEFAULT 'Sister''s Wedding Funds',
-      bride_name TEXT NOT NULL DEFAULT 'Raksha',
-      groom_name TEXT NOT NULL DEFAULT '',
-      wedding_date TEXT NOT NULL DEFAULT '2026-12-15',
-      total_budget REAL NOT NULL DEFAULT 2500000,
-      currency_symbol TEXT NOT NULL DEFAULT '₹',
-      notes TEXT DEFAULT '',
-      created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
-      updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
-    );
-  `);
+export async function ensureInitialized() {
+  if (hasInitialized) return;
+  const db = await getDb();
 
-  // Insert default settings if empty
-  const hasSettings = db.prepare("SELECT COUNT(*) as count FROM settings").get() as { count: number };
-  if (hasSettings.count === 0) {
-    db.prepare(`
-      INSERT INTO settings (id, wedding_title, bride_name, groom_name, wedding_date, total_budget, currency_symbol, notes)
-      VALUES (1, 'Raksha''s Wedding', 'Raksha', '', '2026-12-15', 2500000, '₹', 'Managed by Om Shinde')
-    `).run();
+  // 1. Settings
+  const settingsCount = await db.collection("settings").countDocuments();
+  if (settingsCount === 0) {
+    await db.collection("settings").insertOne({
+      _id: "settings" as unknown as ObjectId,
+      wedding_title: "Raksha's Wedding",
+      bride_name: "Raksha",
+      groom_name: "",
+      wedding_date: "2026-12-15",
+      total_budget: 2500000,
+      currency_symbol: "₹",
+      notes: "Managed by Om Shinde",
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    });
   }
 
-  // 2. People Table
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS people (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      name TEXT NOT NULL UNIQUE,
-      role TEXT NOT NULL DEFAULT 'Family Member',
-      phone TEXT DEFAULT '',
-      is_treasury INTEGER NOT NULL DEFAULT 0,
-      color TEXT NOT NULL DEFAULT '#E11D48',
-      created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
-      updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
-    );
-  `);
-
-  // Insert default people if empty (Dad as Treasury, Om as Funds Manager)
-  const hasPeople = db.prepare("SELECT COUNT(*) as count FROM people").get() as { count: number };
-  if (hasPeople.count === 0) {
-    const insertPerson = db.prepare(
-      "INSERT INTO people (name, role, is_treasury, color) VALUES (?, ?, ?, ?)"
-    );
-    insertPerson.run("Dad", "Master Treasury / Head", 1, "#059669"); // Emerald
-    insertPerson.run("Om", "Wedding Funds Manager", 0, "#D97706"); // Amber
+  // 2. People
+  const peopleCount = await db.collection("people").countDocuments();
+  if (peopleCount === 0) {
+    await db.collection("people").insertMany([
+      {
+        name: "Dad",
+        role: "Master Treasury / Head",
+        phone: "",
+        is_treasury: 1,
+        color: "#059669",
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      },
+      {
+        name: "Om",
+        role: "Wedding Funds Manager",
+        phone: "",
+        is_treasury: 0,
+        color: "#D97706",
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      },
+    ]);
   }
 
-  // 3. Events Table
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS events (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      name TEXT NOT NULL UNIQUE,
-      allocated_budget REAL NOT NULL DEFAULT 0,
-      event_date TEXT DEFAULT '',
-      color TEXT NOT NULL DEFAULT '#E11D48',
-      icon TEXT DEFAULT 'Sparkles',
-      created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
-    );
-  `);
-
-  // Seed default Indian Wedding events if empty
-  const hasEvents = db.prepare("SELECT COUNT(*) as count FROM events").get() as { count: number };
-  if (hasEvents.count === 0) {
-    const insertEvent = db.prepare(
-      "INSERT INTO events (name, allocated_budget, color, icon) VALUES (?, ?, ?, ?)"
-    );
+  // 3. Events
+  const eventsCount = await db.collection("events").countDocuments();
+  if (eventsCount === 0) {
     const defaults = [
-      { name: "Haldi Ceremony", budget: 150000, color: "#EAB308", icon: "Sun" },
-      { name: "Mehendi Ceremony", budget: 150000, color: "#10B981", icon: "Sparkles" },
-      { name: "Sangeet & DJ Night", budget: 350000, color: "#8B5CF6", icon: "Music" },
-      { name: "Wedding Mandap Ceremony", budget: 600000, color: "#E11D48", icon: "Heart" },
-      { name: "Reception Dinner", budget: 400000, color: "#6366F1", icon: "Utensils" },
-      { name: "Catering & Sweets", budget: 500000, color: "#F97316", icon: "Coffee" },
-      { name: "Outfits & Jewelry", budget: 200000, color: "#EC4899", icon: "ShoppingBag" },
-      { name: "Photo & Video", budget: 100000, color: "#06B6D4", icon: "Camera" },
-      { name: "General & Miscellaneous", budget: 50000, color: "#64748B", icon: "Package" },
+      { name: "Haldi Ceremony", allocated_budget: 150000, color: "#EAB308", icon: "Sun", created_at: new Date().toISOString() },
+      { name: "Mehendi Ceremony", allocated_budget: 150000, color: "#10B981", icon: "Sparkles", created_at: new Date().toISOString() },
+      { name: "Sangeet & DJ Night", allocated_budget: 350000, color: "#8B5CF6", icon: "Music", created_at: new Date().toISOString() },
+      { name: "Wedding Mandap Ceremony", allocated_budget: 600000, color: "#E11D48", icon: "Heart", created_at: new Date().toISOString() },
+      { name: "Reception Dinner", allocated_budget: 400000, color: "#6366F1", icon: "Utensils", created_at: new Date().toISOString() },
+      { name: "Catering & Sweets", allocated_budget: 500000, color: "#F97316", icon: "Coffee", created_at: new Date().toISOString() },
+      { name: "Outfits & Jewelry", allocated_budget: 200000, color: "#EC4899", icon: "ShoppingBag", created_at: new Date().toISOString() },
+      { name: "Photo & Video", allocated_budget: 100000, color: "#06B6D4", icon: "Camera", created_at: new Date().toISOString() },
+      { name: "General & Miscellaneous", allocated_budget: 50000, color: "#64748B", icon: "Package", created_at: new Date().toISOString() },
     ];
-    for (const item of defaults) {
-      insertEvent.run(item.name, item.budget, item.color, item.icon);
-    }
+    await db.collection("events").insertMany(defaults);
   }
 
-  // 4. Transactions Table
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS transactions (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      type TEXT NOT NULL CHECK (type IN ('EXPENSE', 'FUND_ADVANCE', 'SETTLEMENT')),
-      amount REAL NOT NULL CHECK (amount > 0),
-      title TEXT NOT NULL,
-      person_id INTEGER NOT NULL REFERENCES people(id) ON DELETE RESTRICT,
-      giver_id INTEGER REFERENCES people(id) ON DELETE SET NULL,
-      event_id INTEGER REFERENCES events(id) ON DELETE SET NULL,
-      category TEXT DEFAULT 'General',
-      payment_mode TEXT NOT NULL DEFAULT 'CASH' CHECK (payment_mode IN ('CASH', 'UPI', 'BANK_TRANSFER', 'CARD', 'OTHER')),
-      date TEXT NOT NULL,
-      time TEXT DEFAULT '',
-      notes TEXT DEFAULT '',
-      created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
-      updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
-    );
-    CREATE INDEX IF NOT EXISTS idx_trans_person ON transactions(person_id);
-    CREATE INDEX IF NOT EXISTS idx_trans_event ON transactions(event_id);
-    CREATE INDEX IF NOT EXISTS idx_trans_date ON transactions(date);
-    CREATE INDEX IF NOT EXISTS idx_trans_type ON transactions(type);
-  `);
+  hasInitialized = true;
 }
 
-// ---------------- Helper Database Query Functions ----------------
+// ---------------- Settings Queries ----------------
 
-export function getSettings(): Settings {
-  const db = getDatabase();
-  return db.prepare("SELECT * FROM settings WHERE id = 1").get() as Settings;
+export async function getSettings(): Promise<Settings> {
+  await ensureInitialized();
+  const db = await getDb();
+  const doc = await db.collection("settings").findOne({ _id: "settings" as unknown as ObjectId });
+  if (!doc) {
+    return {
+      id: "settings",
+      wedding_title: "Raksha's Wedding",
+      bride_name: "Raksha",
+      groom_name: "",
+      wedding_date: "2026-12-15",
+      total_budget: 2500000,
+      currency_symbol: "₹",
+      notes: "Managed by Om Shinde",
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    };
+  }
+  return {
+    id: doc._id.toString(),
+    wedding_title: doc.wedding_title || "Raksha's Wedding",
+    bride_name: doc.bride_name || "Raksha",
+    groom_name: doc.groom_name || "",
+    wedding_date: doc.wedding_date || "2026-12-15",
+    total_budget: doc.total_budget || 2500000,
+    currency_symbol: doc.currency_symbol || "₹",
+    notes: doc.notes || "",
+    created_at: doc.created_at || new Date().toISOString(),
+    updated_at: doc.updated_at || new Date().toISOString(),
+  };
 }
 
-export function updateSettings(data: Partial<Settings>): Settings {
-  const db = getDatabase();
-  const current = getSettings();
-  const updated: Settings = {
-    ...current,
-    ...data,
+export async function updateSettings(data: Partial<Settings>): Promise<Settings> {
+  await ensureInitialized();
+  const db = await getDb();
+  const updateData: Record<string, unknown> = {
     updated_at: new Date().toISOString(),
   };
+  if (data.wedding_title !== undefined) updateData.wedding_title = data.wedding_title;
+  if (data.bride_name !== undefined) updateData.bride_name = data.bride_name;
+  if (data.groom_name !== undefined) updateData.groom_name = data.groom_name;
+  if (data.wedding_date !== undefined) updateData.wedding_date = data.wedding_date;
+  if (data.total_budget !== undefined) updateData.total_budget = parseFloat(data.total_budget as unknown as string) || 0;
+  if (data.currency_symbol !== undefined) updateData.currency_symbol = data.currency_symbol;
+  if (data.notes !== undefined) updateData.notes = data.notes;
 
-  db.prepare(`
-    UPDATE settings
-    SET wedding_title = ?, bride_name = ?, groom_name = ?, wedding_date = ?,
-        total_budget = ?, currency_symbol = ?, notes = ?, updated_at = datetime('now', 'localtime')
-    WHERE id = 1
-  `).run(
-    updated.wedding_title,
-    updated.bride_name,
-    updated.groom_name,
-    updated.wedding_date,
-    updated.total_budget,
-    updated.currency_symbol,
-    updated.notes
+  await db.collection("settings").updateOne(
+    { _id: "settings" as unknown as ObjectId },
+    { $set: updateData },
+    { upsert: true }
   );
 
   return getSettings();
 }
 
-export function getPeople(): Person[] {
-  const db = getDatabase();
-  const people = db.prepare("SELECT * FROM people ORDER BY is_treasury DESC, name ASC").all() as Person[];
+// ---------------- People Queries ----------------
 
-  // Compute live balances for each person
-  const balancesStmt = db.prepare(`
-    SELECT
-      person_id,
-      SUM(CASE WHEN type = 'FUND_ADVANCE' THEN amount ELSE 0 END) as received,
-      SUM(CASE WHEN type = 'EXPENSE' THEN amount ELSE 0 END) as spent,
-      SUM(CASE WHEN type = 'SETTLEMENT' THEN amount ELSE 0 END) as returned
-    FROM transactions
-    GROUP BY person_id
-  `).all() as { person_id: number; received: number; spent: number; returned: number }[];
+export async function getPeople(): Promise<Person[]> {
+  await ensureInitialized();
+  const db = await getDb();
+  const rawPeople = await db.collection("people").find().sort({ is_treasury: -1, name: 1 }).toArray();
 
-  const balanceMap = new Map<number, { received: number; spent: number; returned: number }>();
-  for (const b of balancesStmt) {
-    balanceMap.set(b.person_id, b);
+  // Compute live balances from transactions collection
+  const pipeline = [
+    {
+      $group: {
+        _id: "$person_id",
+        received: {
+          $sum: { $cond: [{ $eq: ["$type", "FUND_ADVANCE"] }, "$amount", 0] },
+        },
+        spent: {
+          $sum: { $cond: [{ $eq: ["$type", "EXPENSE"] }, "$amount", 0] },
+        },
+        returned: {
+          $sum: { $cond: [{ $eq: ["$type", "SETTLEMENT"] }, "$amount", 0] },
+        },
+      },
+    },
+  ];
+
+  const balances = await db.collection("transactions").aggregate(pipeline).toArray();
+  const balanceMap = new Map<string, { received: number; spent: number; returned: number }>();
+  for (const b of balances) {
+    balanceMap.set(b._id?.toString(), {
+      received: b.received || 0,
+      spent: b.spent || 0,
+      returned: b.returned || 0,
+    });
   }
 
-  return people.map((p) => {
-    const b = balanceMap.get(p.id) || { received: 0, spent: 0, returned: 0 };
+  return rawPeople.map((p) => {
+    const pid = p._id.toString();
+    const b = balanceMap.get(pid) || { received: 0, spent: 0, returned: 0 };
     return {
-      ...p,
+      id: pid,
+      name: p.name,
+      role: p.role || "Family Member",
+      phone: p.phone || "",
+      is_treasury: p.is_treasury ? 1 : 0,
+      color: p.color || "#D97706",
+      created_at: p.created_at || new Date().toISOString(),
+      updated_at: p.updated_at || new Date().toISOString(),
       total_received: b.received,
       total_spent: b.spent,
       total_returned: b.returned,
-      // For treasury or regular person: cash in hand = received advances - expenses - returned
       cash_in_hand: b.received - b.spent - b.returned,
     };
   });
 }
 
-export function createPerson(data: { name: string; role?: string; phone?: string; is_treasury?: number; color?: string }): Person {
-  const db = getDatabase();
-  const info = db.prepare(`
-    INSERT INTO people (name, role, phone, is_treasury, color)
-    VALUES (?, ?, ?, ?, ?)
-  `).run(
-    data.name.trim(),
-    data.role?.trim() || "Family Member",
-    data.phone?.trim() || "",
-    data.is_treasury ? 1 : 0,
-    data.color || "#D97706"
-  );
+export async function createPerson(data: {
+  name: string;
+  role?: string;
+  phone?: string;
+  is_treasury?: number;
+  color?: string;
+}): Promise<Person> {
+  await ensureInitialized();
+  const db = await getDb();
+  const doc = {
+    name: data.name.trim(),
+    role: data.role?.trim() || "Family Member",
+    phone: data.phone?.trim() || "",
+    is_treasury: data.is_treasury ? 1 : 0,
+    color: data.color || "#D97706",
+    created_at: new Date().toISOString(),
+    updated_at: new Date().toISOString(),
+  };
 
-  return db.prepare("SELECT * FROM people WHERE id = ?").get(info.lastInsertRowid) as Person;
+  const res = await db.collection("people").insertOne(doc);
+  return {
+    id: res.insertedId.toString(),
+    ...doc,
+    total_received: 0,
+    total_spent: 0,
+    total_returned: 0,
+    cash_in_hand: 0,
+  };
 }
 
-export function updatePerson(id: number, data: Partial<Person>): Person {
-  const db = getDatabase();
-  const current = db.prepare("SELECT * FROM people WHERE id = ?").get(id) as Person;
-  if (!current) throw new Error("Person not found");
+export async function updatePerson(id: string, data: Partial<Person>): Promise<Person> {
+  await ensureInitialized();
+  const db = await getDb();
+  const query = { _id: toObjectId(id) as ObjectId };
+  const update: Record<string, unknown> = {
+    updated_at: new Date().toISOString(),
+  };
+  if (data.name !== undefined) update.name = data.name.trim();
+  if (data.role !== undefined) update.role = data.role.trim();
+  if (data.phone !== undefined) update.phone = data.phone.trim();
+  if (data.is_treasury !== undefined) update.is_treasury = data.is_treasury ? 1 : 0;
+  if (data.color !== undefined) update.color = data.color;
 
-  const updated = { ...current, ...data };
-  db.prepare(`
-    UPDATE people
-    SET name = ?, role = ?, phone = ?, is_treasury = ?, color = ?, updated_at = datetime('now', 'localtime')
-    WHERE id = ?
-  `).run(
-    updated.name.trim(),
-    updated.role.trim(),
-    updated.phone || "",
-    updated.is_treasury ? 1 : 0,
-    updated.color,
-    id
-  );
-
-  return db.prepare("SELECT * FROM people WHERE id = ?").get(id) as Person;
+  await db.collection("people").updateOne(query, { $set: update });
+  const people = await getPeople();
+  const updated = people.find((p) => p.id === id);
+  if (!updated) throw new Error("Person not found");
+  return updated;
 }
 
-export function deletePerson(id: number) {
-  const db = getDatabase();
+export async function deletePerson(id: string): Promise<void> {
+  await ensureInitialized();
+  const db = await getDb();
   // Check if transactions exist
-  const transCount = (db.prepare("SELECT COUNT(*) as count FROM transactions WHERE person_id = ? OR giver_id = ?").get(id, id) as { count: number }).count;
+  const transCount = await db.collection("transactions").countDocuments({
+    $or: [{ person_id: id }, { giver_id: id }],
+  });
   if (transCount > 0) {
-    throw new Error(`Cannot delete this person because they have ${transCount} recorded transaction(s). Settle or reassign them first.`);
+    throw new Error(`Cannot delete this person because they have ${transCount} recorded transaction(s). Settle or delete their transactions first.`);
   }
-  db.prepare("DELETE FROM people WHERE id = ?").run(id);
+  await db.collection("people").deleteOne({ _id: toObjectId(id) as ObjectId });
 }
 
-export function getEvents(): WeddingEvent[] {
-  const db = getDatabase();
-  const events = db.prepare("SELECT * FROM events ORDER BY id ASC").all() as WeddingEvent[];
+// ---------------- Events Queries ----------------
 
-  const spentStmt = db.prepare(`
-    SELECT
-      event_id,
-      SUM(amount) as total_spent,
-      COUNT(id) as expense_count
-    FROM transactions
-    WHERE type = 'EXPENSE' AND event_id IS NOT NULL
-    GROUP BY event_id
-  `).all() as { event_id: number; total_spent: number; expense_count: number }[];
+export async function getEvents(): Promise<WeddingEvent[]> {
+  await ensureInitialized();
+  const db = await getDb();
+  const rawEvents = await db.collection("events").find().sort({ _id: 1 }).toArray();
 
-  const spentMap = new Map<number, { total_spent: number; expense_count: number }>();
-  for (const s of spentStmt) {
-    spentMap.set(s.event_id, s);
+  const pipeline = [
+    { $match: { type: "EXPENSE", event_id: { $ne: null } } },
+    {
+      $group: {
+        _id: "$event_id",
+        total_spent: { $sum: "$amount" },
+        expense_count: { $sum: 1 },
+      },
+    },
+  ];
+
+  const spents = await db.collection("transactions").aggregate(pipeline).toArray();
+  const spentMap = new Map<string, { total_spent: number; expense_count: number }>();
+  for (const s of spents) {
+    spentMap.set(s._id?.toString(), {
+      total_spent: s.total_spent || 0,
+      expense_count: s.expense_count || 0,
+    });
   }
 
-  return events.map((e) => {
-    const s = spentMap.get(e.id) || { total_spent: 0, expense_count: 0 };
+  return rawEvents.map((e) => {
+    const eid = e._id.toString();
+    const s = spentMap.get(eid) || { total_spent: 0, expense_count: 0 };
     return {
-      ...e,
+      id: eid,
+      name: e.name,
+      allocated_budget: e.allocated_budget || 0,
+      event_date: e.event_date || "",
+      color: e.color || "#E11D48",
+      icon: e.icon || "Sparkles",
+      created_at: e.created_at || new Date().toISOString(),
       total_spent: s.total_spent,
       expense_count: s.expense_count,
     };
   });
 }
 
-export function createEvent(data: { name: string; allocated_budget?: number; event_date?: string; color?: string; icon?: string }): WeddingEvent {
-  const db = getDatabase();
-  const info = db.prepare(`
-    INSERT INTO events (name, allocated_budget, event_date, color, icon)
-    VALUES (?, ?, ?, ?, ?)
-  `).run(
-    data.name.trim(),
-    data.allocated_budget || 0,
-    data.event_date || "",
-    data.color || "#E11D48",
-    data.icon || "Sparkles"
-  );
-  return db.prepare("SELECT * FROM events WHERE id = ?").get(info.lastInsertRowid) as WeddingEvent;
+export async function createEvent(data: {
+  name: string;
+  allocated_budget?: number;
+  event_date?: string;
+  color?: string;
+  icon?: string;
+}): Promise<WeddingEvent> {
+  await ensureInitialized();
+  const db = await getDb();
+  const doc = {
+    name: data.name.trim(),
+    allocated_budget: data.allocated_budget || 0,
+    event_date: data.event_date || "",
+    color: data.color || "#E11D48",
+    icon: data.icon || "Sparkles",
+    created_at: new Date().toISOString(),
+  };
+  const res = await db.collection("events").insertOne(doc);
+  return {
+    id: res.insertedId.toString(),
+    ...doc,
+    total_spent: 0,
+    expense_count: 0,
+  };
 }
 
-export function updateEvent(id: number, data: Partial<WeddingEvent>): WeddingEvent {
-  const db = getDatabase();
-  const current = db.prepare("SELECT * FROM events WHERE id = ?").get(id) as WeddingEvent;
-  if (!current) throw new Error("Event not found");
+export async function updateEvent(id: string, data: Partial<WeddingEvent>): Promise<WeddingEvent> {
+  await ensureInitialized();
+  const db = await getDb();
+  const query = { _id: toObjectId(id) as ObjectId };
+  const update: Record<string, unknown> = {};
+  if (data.name !== undefined) update.name = data.name.trim();
+  if (data.allocated_budget !== undefined) update.allocated_budget = parseFloat(data.allocated_budget as unknown as string) || 0;
+  if (data.event_date !== undefined) update.event_date = data.event_date;
+  if (data.color !== undefined) update.color = data.color;
+  if (data.icon !== undefined) update.icon = data.icon;
 
-  const updated = { ...current, ...data };
-  db.prepare(`
-    UPDATE events
-    SET name = ?, allocated_budget = ?, event_date = ?, color = ?, icon = ?
-    WHERE id = ?
-  `).run(
-    updated.name.trim(),
-    updated.allocated_budget,
-    updated.event_date || "",
-    updated.color,
-    updated.icon || "Sparkles",
-    id
-  );
-  return db.prepare("SELECT * FROM events WHERE id = ?").get(id) as WeddingEvent;
+  await db.collection("events").updateOne(query, { $set: update });
+  const events = await getEvents();
+  const updated = events.find((e) => e.id === id);
+  if (!updated) throw new Error("Event not found");
+  return updated;
 }
 
-export function deleteEvent(id: number) {
-  const db = getDatabase();
-  db.prepare("DELETE FROM events WHERE id = ?").run(id);
+export async function deleteEvent(id: string): Promise<void> {
+  await ensureInitialized();
+  const db = await getDb();
+  await db.collection("events").deleteOne({ _id: toObjectId(id) as ObjectId });
 }
 
-export function getTransactions(options?: {
-  person_id?: number;
-  event_id?: number;
-  type?: TransactionType;
-  payment_mode?: PaymentMode;
+// ---------------- Transactions Queries ----------------
+
+export async function getTransactions(options?: {
+  person_id?: string;
+  event_id?: string;
+  type?: TransactionType | string;
+  payment_mode?: PaymentMode | string;
   search?: string;
   limit?: number;
-}): Transaction[] {
-  const db = getDatabase();
-  let query = `
-    SELECT
-      t.*,
-      p.name as person_name,
-      g.name as giver_name,
-      e.name as event_name,
-      e.color as event_color
-    FROM transactions t
-    LEFT JOIN people p ON t.person_id = p.id
-    LEFT JOIN people g ON t.giver_id = g.id
-    LEFT JOIN events e ON t.event_id = e.id
-    WHERE 1=1
-  `;
-  const params: unknown[] = [];
+}): Promise<Transaction[]> {
+  await ensureInitialized();
+  const db = await getDb();
 
-  if (options?.person_id) {
-    query += " AND (t.person_id = ? OR t.giver_id = ?)";
-    params.push(options.person_id, options.person_id);
+  const filter: Record<string, unknown> = {};
+
+  if (options?.person_id && options.person_id !== "ALL") {
+    filter.$or = [{ person_id: options.person_id }, { giver_id: options.person_id }];
   }
 
-  if (options?.event_id) {
-    query += " AND t.event_id = ?";
-    params.push(options.event_id);
+  if (options?.event_id && options.event_id !== "ALL") {
+    filter.event_id = options.event_id;
   }
 
-  if (options?.type) {
-    query += " AND t.type = ?";
-    params.push(options.type);
+  if (options?.type && options.type !== "ALL") {
+    filter.type = options.type;
   }
 
-  if (options?.payment_mode) {
-    query += " AND t.payment_mode = ?";
-    params.push(options.payment_mode);
+  if (options?.payment_mode && options.payment_mode !== "ALL") {
+    filter.payment_mode = options.payment_mode;
   }
 
   if (options?.search && options.search.trim() !== "") {
-    query += " AND (t.title LIKE ? OR t.notes LIKE ? OR t.category LIKE ?)";
-    const term = `%${options.search.trim()}%`;
-    params.push(term, term, term);
+    const term = options.search.trim();
+    filter.$or = [
+      { title: { $regex: term, $options: "i" } },
+      { notes: { $regex: term, $options: "i" } },
+      { category: { $regex: term, $options: "i" } },
+    ];
   }
 
-  query += " ORDER BY t.date DESC, t.id DESC";
-
+  let cursor = db.collection("transactions").find(filter).sort({ date: -1, _id: -1 });
   if (options?.limit) {
-    query += " LIMIT ?";
-    params.push(options.limit);
+    cursor = cursor.limit(options.limit);
   }
 
-  return db.prepare(query).all(...params) as Transaction[];
+  const raw = await cursor.toArray();
+
+  // Load people and events to resolve names and colors
+  const [people, events] = await Promise.all([
+    db.collection("people").find().toArray(),
+    db.collection("events").find().toArray(),
+  ]);
+
+  const peopleMap = new Map<string, string>();
+  for (const p of people) {
+    peopleMap.set(p._id.toString(), p.name);
+  }
+
+  const eventMap = new Map<string, { name: string; color: string }>();
+  for (const e of events) {
+    eventMap.set(e._id.toString(), { name: e.name, color: e.color });
+  }
+
+  return raw.map((t) => {
+    const tid = t._id.toString();
+    const pid = t.person_id?.toString();
+    const gid = t.giver_id?.toString();
+    const eid = t.event_id?.toString();
+    const ev = eid ? eventMap.get(eid) : null;
+
+    return {
+      id: tid,
+      type: t.type,
+      amount: t.amount,
+      title: t.title,
+      person_id: pid,
+      giver_id: gid || null,
+      event_id: eid || null,
+      category: t.category || "General",
+      payment_mode: t.payment_mode || "CASH",
+      date: t.date,
+      time: t.time || "",
+      notes: t.notes || "",
+      created_at: t.created_at || new Date().toISOString(),
+      updated_at: t.updated_at || new Date().toISOString(),
+      person_name: pid ? peopleMap.get(pid) || "Unknown" : "",
+      giver_name: gid ? peopleMap.get(gid) || "" : "",
+      event_name: ev ? ev.name : "",
+      event_color: ev ? ev.color : "",
+    };
+  });
 }
 
-export function createTransaction(data: {
+export async function createTransaction(data: {
   type: TransactionType;
   amount: number;
   title: string;
-  person_id: number;
-  giver_id?: number | null;
-  event_id?: number | null;
+  person_id: string;
+  giver_id?: string | null;
+  event_id?: string | null;
   category?: string;
   payment_mode?: PaymentMode;
   date?: string;
   time?: string;
   notes?: string;
-}): Transaction {
-  const db = getDatabase();
-  const date = data.date || new Date().toISOString().split("T")[0];
-  const time = data.time || new Date().toTimeString().slice(0, 5);
+}): Promise<Transaction> {
+  await ensureInitialized();
+  const db = await getDb();
 
-  const info = db.prepare(`
-    INSERT INTO transactions (type, amount, title, person_id, giver_id, event_id, category, payment_mode, date, time, notes)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(
-    data.type,
-    data.amount,
-    data.title.trim(),
-    data.person_id,
-    data.giver_id || null,
-    data.event_id || null,
-    data.category?.trim() || "General",
-    data.payment_mode || "CASH",
+  const now = new Date();
+  const date = data.date || now.toISOString().split("T")[0];
+  const time = data.time || now.toTimeString().slice(0, 5);
+
+  const doc = {
+    type: data.type,
+    amount: data.amount,
+    title: data.title.trim(),
+    person_id: data.person_id.toString(),
+    giver_id: data.giver_id ? data.giver_id.toString() : null,
+    event_id: data.event_id ? data.event_id.toString() : null,
+    category: data.category?.trim() || "General",
+    payment_mode: data.payment_mode || "CASH",
     date,
     time,
-    data.notes?.trim() || ""
-  );
+    notes: data.notes?.trim() || "",
+    created_at: now.toISOString(),
+    updated_at: now.toISOString(),
+  };
 
-  return db.prepare(`
-    SELECT
-      t.*,
-      p.name as person_name,
-      g.name as giver_name,
-      e.name as event_name,
-      e.color as event_color
-    FROM transactions t
-    LEFT JOIN people p ON t.person_id = p.id
-    LEFT JOIN people g ON t.giver_id = g.id
-    LEFT JOIN events e ON t.event_id = e.id
-    WHERE t.id = ?
-  `).get(info.lastInsertRowid) as Transaction;
+  const res = await db.collection("transactions").insertOne(doc);
+
+  // Return formatted transaction
+  const list = await getTransactions({ search: data.title, limit: 1 });
+  const found = list.find((t) => t.id === res.insertedId.toString());
+  if (found) return found;
+
+  return {
+    id: res.insertedId.toString(),
+    ...doc,
+  };
 }
 
-export function deleteTransaction(id: number) {
-  const db = getDatabase();
-  db.prepare("DELETE FROM transactions WHERE id = ?").run(id);
+export async function deleteTransaction(id: string): Promise<void> {
+  await ensureInitialized();
+  const db = await getDb();
+  await db.collection("transactions").deleteOne({ _id: toObjectId(id) as ObjectId });
 }
 
-export function getStats() {
-  const settings = getSettings();
-  const people = getPeople();
-  const events = getEvents();
-  const db = getDatabase();
+// ---------------- Aggregated Statistics ----------------
 
-  // Total wedding expense
-  const expenseRow = db.prepare("SELECT COALESCE(SUM(amount), 0) as total_spent FROM transactions WHERE type = 'EXPENSE'").get() as { total_spent: number };
-  const total_spent = expenseRow.total_spent;
+export async function getStats() {
+  await ensureInitialized();
+  const [settings, people, events, db] = await Promise.all([
+    getSettings(),
+    getPeople(),
+    getEvents(),
+    getDb(),
+  ]);
+
+  // Aggregate expenses
+  const expRes = await db
+    .collection("transactions")
+    .aggregate([
+      { $match: { type: "EXPENSE" } },
+      { $group: { _id: null, total_spent: { $sum: "$amount" } } },
+    ])
+    .toArray();
+  const total_spent = expRes[0]?.total_spent || 0;
   const remaining_budget = settings.total_budget - total_spent;
   const budget_percentage = settings.total_budget > 0 ? (total_spent / settings.total_budget) * 100 : 0;
 
-  // Total cash advances distributed
-  const advanceRow = db.prepare("SELECT COALESCE(SUM(amount), 0) as total_advances FROM transactions WHERE type = 'FUND_ADVANCE'").get() as { total_advances: number };
-  const total_advances = advanceRow.total_advances;
+  // Aggregate advances
+  const advRes = await db
+    .collection("transactions")
+    .aggregate([
+      { $match: { type: "FUND_ADVANCE" } },
+      { $group: { _id: null, total_advances: { $sum: "$amount" } } },
+    ])
+    .toArray();
+  const total_advances = advRes[0]?.total_advances || 0;
 
-  // Total settlements returned
-  const returnRow = db.prepare("SELECT COALESCE(SUM(amount), 0) as total_returned FROM transactions WHERE type = 'SETTLEMENT'").get() as { total_returned: number };
-  const total_returned = returnRow.total_returned;
+  // Aggregate settlements
+  const retRes = await db
+    .collection("transactions")
+    .aggregate([
+      { $match: { type: "SETTLEMENT" } },
+      { $group: { _id: null, total_returned: { $sum: "$amount" } } },
+    ])
+    .toArray();
+  const total_returned = retRes[0]?.total_returned || 0;
 
-  // Total cash currently floating in people's hands
+  // Total cash floating in family pockets (non-treasury people)
   const total_cash_in_hands = people
     .filter((p) => p.is_treasury === 0)
     .reduce((acc, p) => acc + (p.cash_in_hand || 0), 0);
 
-  // Breakdown by payment mode
-  const modeStats = db.prepare(`
-    SELECT payment_mode, SUM(amount) as total, COUNT(id) as count
-    FROM transactions
-    WHERE type = 'EXPENSE'
-    GROUP BY payment_mode
-  `).all() as { payment_mode: string; total: number; count: number }[];
+  // Payment mode stats
+  const modeStats = await db
+    .collection("transactions")
+    .aggregate([
+      { $match: { type: "EXPENSE" } },
+      { $group: { _id: "$payment_mode", total: { $sum: "$amount" }, count: { $sum: 1 } } },
+    ])
+    .toArray();
 
   return {
     settings,
@@ -561,6 +631,10 @@ export function getStats() {
     total_cash_in_hands,
     people,
     events,
-    payment_mode_stats: modeStats,
+    payment_mode_stats: modeStats.map((m) => ({
+      payment_mode: m._id,
+      total: m.total,
+      count: m.count,
+    })),
   };
 }

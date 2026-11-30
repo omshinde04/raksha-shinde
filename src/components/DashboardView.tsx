@@ -27,9 +27,9 @@ interface DashboardViewProps {
   people: Person[];
   events: WeddingEvent[];
   transactions: Transaction[];
-  onOpenAddExpense: (personId?: number, eventId?: number) => void;
-  onOpenGiveAdvance: (personId?: number) => void;
-  onOpenSettle: (personId?: number) => void;
+  onOpenAddExpense: (personId?: string, eventId?: string) => void;
+  onOpenGiveAdvance: (personId?: string) => void;
+  onOpenSettle: (personId?: string) => void;
   onOpenWhatsAppShare: () => void;
   onOpenSettings: () => void;
   onSelectPerson: (person: Person) => void;

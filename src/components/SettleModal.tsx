@@ -10,7 +10,7 @@ interface SettleModalProps {
   onClose: () => void;
   onSuccess: () => void;
   people: Person[];
-  defaultPersonId?: number;
+  defaultPersonId?: string;
 }
 
 export function SettleModal({
@@ -35,7 +35,7 @@ export function SettleModal({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const selectedPerson = people.find((p) => p.id === parseInt(personId, 10));
+  const selectedPerson = people.find((p) => p.id === personId);
 
   React.useEffect(() => {
     if (defaultPersonId) {
@@ -43,7 +43,6 @@ export function SettleModal({
     }
   }, [defaultPersonId, isOpen]);
 
-  // When selectedPerson changes, auto-fill remaining cash
   React.useEffect(() => {
     if (selectedPerson && (selectedPerson.cash_in_hand || 0) > 0) {
       setAmount((selectedPerson.cash_in_hand || 0).toString());
@@ -74,9 +73,9 @@ export function SettleModal({
         body: JSON.stringify({
           type: "SETTLEMENT",
           amount: parsedAmount,
-          title: `Cash settlement returned by ${selectedPerson?.name}`,
-          person_id: parseInt(personId, 10), // The person returning the money
-          giver_id: parseInt(returnToId, 10), // The treasury person receiving it back
+          title: `Cash settlement returned by ${selectedPerson?.name || "person"}`,
+          person_id: personId,
+          giver_id: returnToId,
           payment_mode: paymentMode,
           notes: notes.trim(),
         }),
@@ -126,7 +125,6 @@ export function SettleModal({
             </div>
           )}
 
-          {/* Select Person */}
           <div>
             <label className="block text-xs font-semibold text-stone-500 uppercase tracking-wider mb-1.5">
               Person Returning Leftover Cash (वापस करने वाले) *
@@ -144,7 +142,6 @@ export function SettleModal({
             </select>
           </div>
 
-          {/* Highlight remaining balance */}
           {selectedPerson && (
             <div className="p-4 rounded-2xl bg-blue-50 border border-blue-200 flex items-center justify-between">
               <div>
@@ -165,7 +162,6 @@ export function SettleModal({
             </div>
           )}
 
-          {/* Amount to return */}
           <div>
             <label className="block text-xs font-semibold text-stone-500 uppercase tracking-wider mb-1.5">
               Settlement Amount (रुपये वापस) *
@@ -186,7 +182,6 @@ export function SettleModal({
             </div>
           </div>
 
-          {/* Return To */}
           <div>
             <label className="block text-xs font-semibold text-stone-500 uppercase tracking-wider mb-1.5">
               Handed Back To (किसको वापस दिया?) *
@@ -204,7 +199,6 @@ export function SettleModal({
             </select>
           </div>
 
-          {/* Mode & Note */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-semibold text-stone-500 uppercase tracking-wider mb-1.5">
@@ -232,7 +226,6 @@ export function SettleModal({
             </div>
           </div>
 
-          {/* Submit */}
           <div className="pt-2">
             <button
               type="submit"
