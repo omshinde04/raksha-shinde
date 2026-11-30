@@ -1,8 +1,12 @@
 import { MongoClient } from "mongodb";
 
-const uri =
-  process.env.MONGODB_URI ||
-  "mongodb+srv://SEO-OM-PRODUCT:admin1234@ecommerce-cluster.ddi9clk.mongodb.net/raksha_wedding?appName=ecommerce-cluster";
+const uri = process.env.MONGODB_URI;
+
+if (!uri) {
+  throw new Error(
+    "Please define the MONGODB_URI environment variable inside .env.local or Vercel Project Settings."
+  );
+}
 
 const options = {
   maxPoolSize: 10,
