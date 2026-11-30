@@ -2,6 +2,7 @@
 
 import React from "react";
 import { Sparkles, Settings as SettingsIcon, Share2, Download } from "lucide-react";
+import { DbStatusBadge } from "./DbStatusBadge";
 import type { Settings } from "@/lib/db";
 
 interface NavbarProps {
@@ -35,6 +36,8 @@ export function Navbar({ settings, onOpenSettings, onOpenWhatsAppShare }: Navbar
         </div>
 
         <div className="flex items-center gap-1.5 sm:gap-2">
+          <DbStatusBadge />
+
           <button
             onClick={onOpenWhatsAppShare}
             className="p-2 sm:px-3 sm:py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-bold flex items-center gap-1.5 transition-colors"
