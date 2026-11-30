@@ -563,6 +563,66 @@ export async function deleteTransaction(id: string): Promise<void> {
   await db.collection("transactions").deleteOne({ _id: toObjectId(id) as ObjectId });
 }
 
+export async function updateTransaction(
+  id: string,
+  data: Partial<{
+    type: TransactionType;
+    amount: number;
+    title: string;
+    person_id: string;
+    giver_id: string | null;
+    event_id: string | null;
+    category: string;
+    payment_mode: PaymentMode;
+    date: string;
+    time: string;
+    notes: string;
+  }>
+): Promise<Transaction> {
+  await ensureInitialized();
+  const db = await getDb();
+  const query = { _id: toObjectId(id) as ObjectId };
+  const update: Record<string, unknown> = {
+    updated_at: new Date().toISOString(),
+  };
+
+  if (data.title !== undefined) update.title = data.title.trim();
+  if (data.amount !== undefined) update.amount = parseFloat(data.amount as unknown as string) || 0;
+  if (data.type !== undefined) update.type = data.type;
+  if (data.person_id !== undefined) update.person_id = data.person_id.toString();
+  if (data.giver_id !== undefined) update.giver_id = data.giver_id ? data.giver_id.toString() : null;
+  if (data.event_id !== undefined) update.event_id = data.event_id ? data.event_id.toString() : null;
+  if (data.category !== undefined) update.category = data.category.trim();
+  if (data.payment_mode !== undefined) update.payment_mode = data.payment_mode;
+  if (data.date !== undefined) update.date = data.date;
+  if (data.time !== undefined) update.time = data.time;
+  if (data.notes !== undefined) update.notes = data.notes.trim();
+
+  await db.collection("transactions").updateOne(query, { $set: update });
+  const list = await getTransactions({ search: data.title });
+  const found = list.find((t) => t.id === id);
+  if (found) return found;
+
+  const t = await db.collection("transactions").findOne(query);
+  if (!t) throw new Error("Transaction not found");
+  return {
+    id: t._id.toString(),
+    type: t.type,
+    amount: t.amount,
+    title: t.title,
+    person_id: t.person_id,
+    giver_id: t.giver_id,
+    event_id: t.event_id,
+    category: t.category,
+    payment_mode: t.payment_mode,
+    date: t.date,
+    time: t.time,
+    notes: t.notes,
+    created_at: t.created_at,
+    updated_at: t.updated_at,
+  };
+}
+
 // ---------------- Aggregated Statistics ----------------
 
 export async function getStats() {

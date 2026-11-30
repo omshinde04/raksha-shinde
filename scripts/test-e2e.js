@@ -269,6 +269,20 @@ async function runTests() {
     assert(mamaLive.cash_in_hand === baseMamaCash, `Mama Ji's pocket is settled back to baseline (${baseMamaCash}) ✅`);
     assert(checkStats.total_cash_in_hands === baseTotalCash + 110000, `Total floating cash is base + ₹1,10,000 (only Om has new advance cash)`);
 
+    // ---------------- TEST 7.5: Transaction Edit & Notes Update ----------------
+    console.log("\n--- TEST 7.5: Transaction Edit (Updating Notes / Where Spent) ---");
+    const patchTxRes = await fetch(`${BASE_URL}/api/transactions/${exp1.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        notes: "Paid to Ramesh Florist near main gate; full advance paid",
+        category: "Decor & Flowers"
+      })
+    });
+    assert(patchTxRes.status === 200, "PATCH /api/transactions/:id successfully updated notes");
+    const patchedTx = await patchTxRes.json();
+    assert(patchedTx.notes === "Paid to Ramesh Florist near main gate; full advance paid", "Transaction notes updated properly");
+
     // ---------------- TEST 8: Transaction Deletion & Reverse Deduction ----------------
     console.log("\n--- TEST 8: Delete Transaction & Verify Reverse Deduction ---");
     // Delete Om's ₹15,000 dry fruits expense
